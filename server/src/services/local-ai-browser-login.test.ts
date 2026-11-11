@@ -194,6 +194,17 @@ describe.skipIf(process.platform === "win32")("local browser subscription login"
     expect(login.code).toBe("ABCD-EFGHJ");
   });
 
+  it("reports a missing Claude CLI instead of an abandoned sign-in", async () => {
+    const home = await fakeCli("claude", "exit 0");
+    process.env.PATH = "/usr/bin:/bin";
+    const login = startLocalBrowserLogin("anthropic", home);
+    await vi.waitFor(() => expect(login.outcome).toBe("failure"), { timeout: 5000 });
+    expect(login.error).toMatch(/requires the Claude CLI.*Install Claude.*Paperclip's PATH/);
+    expect(login.error).not.toMatch(/Sign-in ended/);
+    expect(JSON.stringify(login)).not.toContain(process.env.PATH);
+    expect(login.authorizationUrl).toBeUndefined();
+  });
+
   it("accepts a Claude browser code and stores its token only in the attempt home", async () => {
     vi.stubEnv("CLAUDE_CODE_FULL_SIGN_IN_LINK", "0");
     vi.stubEnv("CLAUDE_CODE_DISABLE_MOUSE", "0");
