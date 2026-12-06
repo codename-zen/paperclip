@@ -326,7 +326,7 @@ describe("parseSetupTokenPrompt", () => {
   });
 
   it("returns null for a scope with too many tokens", () => {
-    const scope = encodeURIComponent("a b c d e f g h i");
+    const scope = encodeURIComponent("a b c d e f g h i j k l m n o p q");
     const manyScope = CLAUDE_COM_URL.replace(`scope=${encodeURIComponent(SCOPE)}`, `scope=${scope}`);
     expect(parseSetupTokenPrompt(completeOutput(manyScope))).toBeNull();
   });
@@ -874,4 +874,18 @@ describe("renderTerminalScreen", () => {
 
 it("accepts the auth login URL preamble with the same URL and prompt validation", () => {
   expect(parseSetupTokenPrompt(completeOutput(VALID_URL).replace(PREAMBLE_LINE, "If the browser didn't open, visit:"))).toEqual({ url: VALID_URL, prompt: SETUP_TOKEN_PROMPT });
+});
+
+it("accepts the nine-scope auth login link that claude 2.1.337 prints", () => {
+  const scope = [
+    "org:create_api_key", "user:profile", "user:inference", "user:sessions:claude_code", "user:mcp_servers",
+    "user:file_upload", "user:plugins", "user:privacy_consents:write", "org:desktop_config",
+  ].join("+");
+  const url = "https://claude.com/cai/oauth/authorize?code=true&client_id=9d1c250a-e61b-44d9-88ed-5944d1962f5e"
+    + `&response_type=code&redirect_uri=${encodeURIComponent(SETUP_TOKEN_REDIRECT_URI)}&scope=${scope}`
+    + `&code_challenge=${CODE_CHALLENGE}&code_challenge_method=S256&state=${STATE}`;
+  // Recorded from `claude auth login` 2.1.337 in a 50x1000 PTY, secrets replaced.
+  const output = "Opening browser to sign in…\r\nIf the browser didn't open, visit:\r\n"
+    + `\x1b]8;;${url}\x07${url}\x1b]8;;\x07\r\nPaste code here if prompted > `;
+  expect(parseSetupTokenPrompt(output)?.url).toBe(url);
 });

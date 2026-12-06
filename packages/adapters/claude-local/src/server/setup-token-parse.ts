@@ -95,7 +95,7 @@ const STATE_RE = /^[A-Za-z0-9_-]{16,256}$/;
 // The opaque token of the short authorization link that `claude` 2.1.330 and
 // later print: the entire query is this one bare key.
 const SHORT_LINK_TOKEN_RE = /^[A-Za-z0-9_-]{32,256}$/;
-// One `scope` token. The `scope` value is one to eight space-separated tokens.
+// One `scope` token. The `scope` value is one to sixteen space-separated tokens.
 const SCOPE_TOKEN_RE = /^[A-Za-z0-9:._-]{1,64}$/;
 
 // The name of an added query key. An added key is any key that is not a required
@@ -116,8 +116,8 @@ const API_KEY_RE = /sk-ant-/i;
 // keys, so the URL holds at most twelve keys in total.
 const MAX_ADDED_KEYS = 4;
 
-// The maximum number of `scope` tokens.
-const MAX_SCOPE_TOKENS = 8;
+// The maximum number of `scope` tokens. `claude auth login` 2.1.337 requests nine.
+const MAX_SCOPE_TOKENS = 16;
 
 // The maximum length of the whole `scope` value.
 const MAX_SCOPE_LENGTH = 512;
@@ -233,7 +233,7 @@ export function hasSetupTokenOAuthError(text: string): boolean {
 }
 
 /**
- * Returns true when `value` is a valid `scope` value: one to eight
+ * Returns true when `value` is a valid `scope` value: one to sixteen
  * space-separated tokens, a total length of at most {@link MAX_SCOPE_LENGTH},
  * and each token a match of {@link SCOPE_TOKEN_RE}. A double space forms an empty
  * token, which fails the token pattern, so a malformed value fails closed.
