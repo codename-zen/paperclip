@@ -1,5 +1,6 @@
 import type { AdapterExecutionTarget } from "@paperclipai/adapter-utils/execution-target";
 import { runAdapterExecutionTargetProcess } from "@paperclipai/adapter-utils/execution-target";
+import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -77,6 +78,30 @@ export async function readBundledClaudeCodeVersion(from: string | URL = import.m
     const sdkDir = path.dirname(acpRequire.resolve("@anthropic-ai/claude-agent-sdk"));
     const sdkPackage = JSON.parse(await fs.readFile(path.join(sdkDir, "package.json"), "utf8"));
     return parseClaudeCliVersion(String(sdkPackage.claudeCodeVersion ?? ""));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The Claude Code executable that ships with the ACP bridge's SDK for this
+ * platform, or null when that binary package is not installed.
+ */
+export async function resolveBundledClaudeExecutable(from: string | URL = import.meta.url): Promise<string | null> {
+  try {
+    const acpRequire = createRequire(
+      createRequire(from).resolve("@agentclientprotocol/claude-agent-acp/package.json"),
+    );
+    const sdkRequire = createRequire(acpRequire.resolve("@anthropic-ai/claude-agent-sdk"));
+    const glibc = process.platform !== "linux"
+      || Boolean((process.report.getReport() as { header?: { glibcVersionRuntime?: string } }).header?.glibcVersionRuntime);
+    const binaryPackage = `@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}${glibc ? "" : "-musl"}`;
+    const executable = path.join(
+      path.dirname(sdkRequire.resolve(`${binaryPackage}/package.json`)),
+      process.platform === "win32" ? "claude.exe" : "claude",
+    );
+    await fs.access(executable, fsConstants.X_OK);
+    return executable;
   } catch {
     return null;
   }

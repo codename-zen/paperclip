@@ -1,14 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, mkdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { startLocalBrowserLogin } from "./local-ai-browser-login.js";
 import { resolveCodexCommand } from "../vendor/paperclip-runner/index.js";
+import { resolveBundledClaudeExecutable } from "@paperclipai/adapter-claude-local/server";
 
 vi.mock("../vendor/paperclip-runner/index.js", () => ({
   resolveCodexCommand: vi.fn(),
+}));
+vi.mock("@paperclipai/adapter-claude-local/server", async (importActual) => ({
+  ...await importActual<typeof import("@paperclipai/adapter-claude-local/server")>(),
+  resolveBundledClaudeExecutable: vi.fn(async () => null),
 }));
 
 const initialPath = process.env.PATH;
@@ -192,6 +197,27 @@ describe.skipIf(process.platform === "win32")("local browser subscription login"
     await vi.waitFor(() => expect(login.outcome).toBe("success"), { timeout: 5000 });
     expect(login.authorizationUrl).toBe("https://auth.openai.com/codex/device");
     expect(login.code).toBe("ABCD-EFGHJ");
+  });
+
+  it("signs in with the Claude bundled with Paperclip when claude is not on PATH", async () => {
+    const url = "https://claude.com/cai/oauth/authorize?client_id=cid&code=abcdefgh&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback&response_type=code&scope=user&state=0123456789abcdef";
+    const home = await fakeCli("bundled-claude", [
+      '[ "$1 $2" = "auth login" ] || exit 11',
+      'printf "If the browser didn\x27t open, visit:\\n"',
+      `printf '%s\\n' '${url}'`,
+      'printf "Paste code here if prompted >\\n"',
+      'read -r entered',
+    ].join("\n"));
+    vi.mocked(resolveBundledClaudeExecutable).mockResolvedValueOnce(path.join(root!, "bin", "bundled-claude"));
+    // Keep the PTY bridge's python3 but no claude, like a systemd service PATH.
+    const servicePath = await mkdtemp(path.join(root!, "service-path-"));
+    await symlink(execFileSync("python3", ["-c", "import sys; print(sys.executable)"], { encoding: "utf8" }).trim(), path.join(servicePath, "python3"));
+    process.env.PATH = servicePath;
+    const login = startLocalBrowserLogin("anthropic", home);
+    try {
+      await vi.waitFor(() => expect(login.authorizationUrl).toBe(url), { timeout: 5000 });
+      expect(login.error).toBeUndefined();
+    } finally { login.abort(); }
   });
 
   it("reports a missing Claude CLI instead of an abandoned sign-in", async () => {

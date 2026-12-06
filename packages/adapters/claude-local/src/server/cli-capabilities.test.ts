@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
   claudeCommandSupportsEffortFlag,
   readClaudeCommandVersion,
   resetClaudeCliCapabilitiesCacheForTests,
+  resolveBundledClaudeExecutable,
 } from "./cli-capabilities.js";
 
 const directories: string[] = [];
@@ -39,4 +40,33 @@ describe.skipIf(process.platform === "win32")("Claude CLI capability probe budge
     await expect(readClaudeCommandVersion(input)).resolves.toBeNull();
     await expect(claudeCommandSupportsEffortFlag(input)).resolves.toBeNull();
   }, 30_000);
+});
+
+describe.skipIf(process.platform === "win32")("bundled Claude executable", () => {
+  function npmTree(withBinary: boolean) {
+    const root = mkdtempSync(path.join(os.tmpdir(), "paperclip-bundled-claude-"));
+    directories.push(root);
+    const writePackage = (dir: string, manifest: Record<string, unknown>) => {
+      mkdirSync(path.join(root, dir), { recursive: true });
+      writeFileSync(path.join(root, dir, "package.json"), JSON.stringify(manifest));
+    };
+    writePackage("node_modules/@agentclientprotocol/claude-agent-acp", { exports: { "./*": "./*" } });
+    writePackage("node_modules/@anthropic-ai/claude-agent-sdk", { exports: { ".": { default: "./sdk.mjs" } } });
+    writeFileSync(path.join(root, "node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs"), "");
+    const glibc = process.platform !== "linux"
+      || Boolean((process.report.getReport() as { header?: { glibcVersionRuntime?: string } }).header?.glibcVersionRuntime);
+    const binaryDir = `node_modules/@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}${glibc ? "" : "-musl"}`;
+    writePackage(binaryDir, {});
+    if (withBinary) writeFileSync(path.join(root, binaryDir, "claude"), "#!/bin/sh\n", { mode: 0o755 });
+    return { from: path.join(root, "index.js"), binary: path.join(root, binaryDir, "claude") };
+  }
+
+  it("resolves this platform's Claude binary through the ACP bridge's SDK", async () => {
+    const tree = npmTree(true);
+    await expect(resolveBundledClaudeExecutable(tree.from)).resolves.toBe(tree.binary);
+  });
+
+  it("returns null when the platform package has no executable", async () => {
+    await expect(resolveBundledClaudeExecutable(npmTree(false).from)).resolves.toBeNull();
+  });
 });

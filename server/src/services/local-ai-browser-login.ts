@@ -1,6 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import path from "node:path";
-import { runSetupTokenLogin } from "@paperclipai/adapter-claude-local/server";
+import { resolveBundledClaudeExecutable, runSetupTokenLogin } from "@paperclipai/adapter-claude-local/server";
 import { runDeviceLogin } from "@paperclipai/adapter-codex-local/server";
 import { ensureCommandResolvable, resolveCommandForLogs } from "@paperclipai/adapter-utils/server-utils";
 import { resolveCodexCommand, startAntigravityBrowserLogin } from "../vendor/paperclip-runner/index.js";
@@ -62,8 +62,13 @@ export function startLocalBrowserLogin(provider: "anthropic" | "openai" | "googl
         try {
           await ensureCommandResolvable("claude", home, process.env);
         } catch {
-          state.error = "Claude subscription sign-in requires the Claude CLI on this execution host. Install Claude on this execution host and ensure claude is on Paperclip's PATH, then start sign-in again.";
-          throw new Error("Browser login runtime unavailable");
+          // A service manager's PATH often lacks the user's claude install.
+          const bundled = await resolveBundledClaudeExecutable();
+          if (!bundled) {
+            state.error = "Claude subscription sign-in requires the Claude CLI on this execution host. Install Claude on this execution host and ensure claude is on Paperclip's PATH, then start sign-in again.";
+            throw new Error("Browser login runtime unavailable");
+          }
+          executable = bundled;
         }
       }
       if (provider === "openai") {

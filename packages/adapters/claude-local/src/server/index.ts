@@ -10,6 +10,7 @@ export {
   claudeCommandSupportsEffortFlag,
   minimumClaudeCliVersionForModel,
   resetClaudeCliCapabilitiesCacheForTests,
+  resolveBundledClaudeExecutable,
 } from "./cli-capabilities.js";
 export {
   parseClaudeStreamJson,
